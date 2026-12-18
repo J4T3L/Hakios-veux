@@ -1,0 +1,57 @@
+diff --git a/kernel/patches/0001-build.patch b/kernel/patches/0001-build.patch
+index 627bd84a..d2d11a30 100644
+--- a/kernel/patches/0001-build.patch
++++ b/kernel/patches/0001-build.patch
+@@ -82,7 +82,7 @@ diff --git a/bsd/conf/Makefile.arm64 b/bsd/conf/Makefile.arm64
+ diff --git a/bsd/conf/files b/bsd/conf/files
+ --- a/bsd/conf/files
+ +++ b/bsd/conf/files
+-@@ -108,6 +108,61 @@ bsd/dev/munge.c 			optional config_requires_u32_munging
++@@ -108,6 +108,64 @@ bsd/dev/munge.c 			optional config_requires_u32_munging
+  bsd/dev/unix_startup.c			standard
+  
+  bsd/dev/monotonic.c         optional config_cpu_counters
+@@ -91,6 +91,7 @@ diff --git a/bsd/conf/files b/bsd/conf/files
+ +bsd/dev/board/drivers.c	standard
+ +bsd/dev/board/virtio_input.c	standard
+ +bsd/dev/board/goodix.c	standard
+++bsd/dev/board/goodix_i2c.c	standard
+ +bsd/dev/board/bt_uart.c	standard
+ +bsd/dev/board/bt_host.c	standard
+ +bsd/dev/board/bt_wcn6750.c	standard
+@@ -114,6 +115,8 @@ diff --git a/bsd/conf/files b/bsd/conf/files
+ +bsd/dev/board/ddr.c	standard
+ +bsd/dev/board/bench.c	standard
+ +bsd/dev/board/adreno.c	standard
+++bsd/dev/board/adreno_a619.c	standard
+++bsd/dev/board/rpm_glink.c	standard
+ +bsd/dev/board/audio.c	standard
+ +bsd/dev/board/virtio_sound.c	standard
+ +bsd/dev/board/speaker.c	standard
+@@ -144,7 +147,7 @@ diff --git a/bsd/conf/files b/bsd/conf/files
+  
+  bsd/libkern/crc32.c			standard
+  bsd/libkern/random.c			standard
+-@@ -155,6 +210,19 @@ bsd/miscfs/devfs/devfs_vfsops.c		optional devfs
++@@ -155,6 +213,19 @@ bsd/miscfs/devfs/devfs_vfsops.c		optional devfs
+  bsd/miscfs/mockfs/mockfs_fsnode.c	optional mockfs
+  bsd/miscfs/mockfs/mockfs_vfsops.c	optional mockfs
+  bsd/miscfs/mockfs/mockfs_vnops.c	optional mockfs
+@@ -164,7 +167,7 @@ diff --git a/bsd/conf/files b/bsd/conf/files
+  
+  bsd/miscfs/routefs/routefs_ops.c	optional routefs
+  
+-@@ -380,6 +448,7 @@ bsd/security/audit/audit_syscalls.c		standard
++@@ -380,6 +451,7 @@ bsd/security/audit/audit_syscalls.c		standard
+  bsd/security/audit/audit_worker.c		optional config_audit
+  
+  bsd/pthread/pthread_shims.c		standard
+@@ -172,7 +175,7 @@ diff --git a/bsd/conf/files b/bsd/conf/files
+  bsd/pthread/pthread_priority.c		standard
+  bsd/pthread/pthread_workqueue.c		standard
+  
+-@@ -403,6 +472,7 @@ bsd/kern/kern_debug.c			standard
++@@ -403,6 +475,7 @@ bsd/kern/kern_debug.c			standard
+  bsd/kern/kern_symfile.c			standard
+  bsd/kern/kern_descrip.c			standard
+  bsd/kern/kern_guarded.c			standard

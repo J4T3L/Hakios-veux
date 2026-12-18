@@ -1,0 +1,28 @@
+diff --git a/darwin/tools/unpack.sh b/darwin/tools/unpack.sh
+index f4cab796..81695d1d 100755
+--- a/darwin/tools/unpack.sh
++++ b/darwin/tools/unpack.sh
+@@ -22,7 +22,7 @@
+ # their directory, which it writes as empty files.
+ set -euo pipefail
+ # (and inside $(...) as well: image's path is taken that way, and a failed unzip there went by unnoticed)
+-shopt -s inherit_errexit
++shopt -s inherit_errexit 2>/dev/null || true
+ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+ REPO=$(cd "$HERE/../.." && pwd)
+ [ $# -ge 1 ] && [ $# -le 2 ] || { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 1; }
+@@ -135,8 +135,12 @@ unpack() { # unpack NAME PATH-IN-IPSW
+ 			exit 1
+ 		fi
+ 	fi
+-	find "$dir" -type f -name '*:com.apple.decmpfs' -print0 | sed -z 's/:com\.apple\.decmpfs$//' |
+-		xargs -0 -r -n 200 "$UNZBM"
++	find "$dir" -type f -name '*:com.apple.decmpfs' -print0 | python3 -c '
++import subprocess, sys
++paths = [p[:-18] for p in sys.stdin.buffer.read().split(b"\0") if p]
++for i in range(0, len(paths), 200):
++    subprocess.check_call([sys.argv[1]] + paths[i:i+200])
++' "$UNZBM"
+ 	local left
+ 	left=$(find "$dir" -name '*:com.apple.*' | wc -l)
+ 	[ "$left" -eq 0 ] || { echo "unpack.sh: $1: $left files are still compressed" >&2; exit 1; }

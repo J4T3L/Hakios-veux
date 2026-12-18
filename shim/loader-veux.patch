@@ -1,0 +1,68 @@
+diff --git a/arch/arm64/boot/loader.c b/arch/arm64/boot/loader.c
+index fbac0e1b..8bc9635e 100644
+--- a/arch/arm64/boot/loader.c
++++ b/arch/arm64/boot/loader.c
+@@ -123,10 +123,11 @@ efi_main(efi_handle image, efi_system_table *st)
+ 		}
+ 	}
+ 
+-	/* One-shot mode: run the kernel that came with the image, then reset. */
++	/* One-shot mode: run the kernel that came with the image, then pause briefly before reset. */
+ 	if (have_payload) {
+ 		run_kernel(0, 0);
+ 	}
++	BS->stall(8000000);
+ 	reboot();
+ 	return 0;
+ }
+diff --git a/arch/arm64/boot/src/run.c b/arch/arm64/boot/src/run.c
+index 35dae2d8..b1ceb797 100644
+--- a/arch/arm64/boot/src/run.c
++++ b/arch/arm64/boot/src/run.c
+@@ -719,6 +719,10 @@ run_kernel(int have_checkpoint, uint64_t checkpoint)
+ 				if (d->phys_start >= win_base && d->phys_start < win_base + win_size) {
+ 					continue;
+ 				}
++				/* Skip read-protected UEFI guard pages (EFI_MEMORY_RP) so dc cvac does not fault. */
++				if ((d->attribute & 0x2000ULL) != 0) {
++					continue;
++				}
+ 				if ((d->type >= 1 && d->type <= 6) || d->type == 9 || d->type == 10) {
+ 					clean_dcache(d->phys_start, d->phys_start + (d->pages << 12));
+ 				}
+diff --git a/arch/arm64/boot/src/usb.c b/arch/arm64/boot/src/usb.c
+index 7c80aa8c..3693b3c6 100644
+--- a/arch/arm64/boot/src/usb.c
++++ b/arch/arm64/boot/src/usb.c
+@@ -94,6 +94,31 @@ usb_start(void)
+ 		return 0;
+ 	}
+ 	print("usb: started\n");
++	{
++		static const efi_guid fn_guid = { 0x32d2963a, 0xfe5d, 0x4f30, { 0xb6, 0x33, 0x6e, 0x5d, 0xc5, 0x58, 0x03, 0xcc } };
++		struct {
++			uint32_t rev; uint32_t pad;
++			efi_status (EFIAPI *detect_port)(void *self, uint32_t *port_type);
++		} *fn = NULL;
++		uint32_t port = 99;
++		efi_status fst = BS->locate_protocol(&fn_guid, NULL, (void **)&fn);
++		efi_status pst = (!EFI_ERROR(fst) && fn != NULL) ? fn->detect_port(fn, &port) : 0xdead;
++		volatile uint32_t *dwc = (volatile uint32_t *)0x04E00000ULL;
++		uint32_t gctl = dwc[0xC110 / 4], gsts = dwc[0xC118 / 4], gusb2 = dwc[0xC200 / 4];
++		uint32_t gusb3 = dwc[0xC2C0 / 4], dcfg = dwc[0xC700 / 4], dctl = dwc[0xC704 / 4];
++		uint32_t dsts = dwc[0xC70C / 4], evcnt = dwc[0xC40C / 4];
++		print("usb diag: fn=%x port_st=%x port=%d\n", (uint64_t)fst, (uint64_t)pst, (uint64_t)port);
++		print("dwc3: GCTL=%x GSTS=%x PHY2=%x PHY3=%x\n", (uint64_t)gctl, (uint64_t)gsts, (uint64_t)gusb2, (uint64_t)gusb3);
++		print("dwc3: DCFG=%x DCTL=%x DSTS=%x EVCNT=%x\n", (uint64_t)dcfg, (uint64_t)dctl, (uint64_t)dsts, (uint64_t)evcnt);
++		if ((dctl & (1u << 31)) == 0 && ((gctl >> 12) & 3) != 1) {
++			print("dwc3: setting DCTL.RUN_STOP...\n");
++			dwc[0xC704 / 4] = dctl | (1u << 31);
++			__asm__ volatile ("dsb sy" : : : "memory");
++			BS->stall(200000);
++			print("dwc3: after RUN_STOP DCTL=%x DSTS=%x EVCNT=%x\n",
++			    (uint64_t)dwc[0xC704 / 4], (uint64_t)dwc[0xC70C / 4], (uint64_t)dwc[0xC40C / 4]);
++		}
++	}
+ 	return 1;
+ }
+ 

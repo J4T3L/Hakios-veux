@@ -1,0 +1,155 @@
+diff --git a/arch/arm64/kernel/gic_v3_irq.c b/arch/arm64/kernel/gic_v3_irq.c
+index dc28d9b1..9057752c 100644
+--- a/arch/arm64/kernel/gic_v3_irq.c
++++ b/arch/arm64/kernel/gic_v3_irq.c
+@@ -75,7 +75,7 @@
+ 
+ #define GIC_SGI_SIGNAL          0           /* cpu_signal(): another processor wants this one's attention */
+ #define GIC_SGI_STOP            1           /* psci_smp_stop_here(): the system is going back to the boot loader */
+-#define GIC_INTID_VTIMER        27          /* EL1 virtual timer PPI */
++#define GIC_INTID_VTIMER        27          /* EL1 virtual timer PPI (default; 19 on sm6375/veux) */
+ #define GIC_INTID_SPI_MIN       32
+ #define GIC_INTID_SPURIOUS_MIN  1020
+ #define GIC_INTID_SPURIOUS_MOST 1023        /* 1020 to 1023 are no interrupt; above them there are others */
+@@ -84,6 +84,7 @@
+ #define GIC_PRIORITY_DEFAULT    0xa0
+ 
+ static vm_offset_t gicd_base, gicr_base;
++static uint32_t gic_vtimer_intid = GIC_INTID_VTIMER;
+ #define GICD_TYPER              0x0004  /* [4:0] ITLinesNumber: SPIs up to 32 * (N + 1) - 1 */
+ #define GICD_TYPER_ESPI         (1u << 8)   /* extended SPIs, up to 32 * (ESPI_range [31:27] + 1) + 4095 */
+ static uint32_t gic_intid_most = 1019;  /* the last INTID the distributor has, from GICD_TYPER */
+@@ -351,7 +352,7 @@ gic_irq_handler(__unused void *target, __unused void *refCon, __unused void *nub
+ 		}
+ 		gic_active_iar[cpu] = iar | GIC_IAR_TAKEN;
+ 
+-		if (intid == GIC_INTID_VTIMER) {
++		if (intid == gic_vtimer_intid) {
+ 			/* same sequence as the FIQ path in sleh_fiq() */
+ 			getCpuDatap()->cpu_decrementer = -1; /* Large */
+ 			rtclock_intr(TRUE);
+@@ -364,6 +365,13 @@ gic_irq_handler(__unused void *target, __unused void *refCon, __unused void *nub
+ 			/* a driver's */
+ 		} else {
+ 			/* nobody owns this interrupt yet: keep it from storming */
++			if (intid < GIC_INTID_SPI_MIN && gic_unhandled_count == 0) {
++				extern void loader_log_line(const char *line);
++				char msg[80];
++				snprintf(msg, sizeof(msg), "gic: unhandled PPI %u (expected vtimer %u)\n",
++				    intid, gic_vtimer_intid);
++				loader_log_line(msg);
++			}
+ 			gic_mask(intid);
+ 			gic_unhandled_count++;
+ 			gic_last_unhandled = intid;
+@@ -462,7 +470,7 @@ gic_v3_irq_sleep_enter(void)
+ 	vm_offset_t gicr = gicr_cpu_base[cpu_number()];
+ 
+ 	if (gicr != 0) {
+-		*(volatile uint8_t *)(gicr + GICR_IPRIORITYR(GIC_INTID_VTIMER)) = GIC_PRIORITY_SLEEP_TIMER;
++		*(volatile uint8_t *)(gicr + GICR_IPRIORITYR(gic_vtimer_intid)) = GIC_PRIORITY_SLEEP_TIMER;
+ 	}
+ 	__builtin_arm_dsb(DSB_SY);
+ 	__builtin_arm_wsr64("ICC_PMR_EL1", GIC_PRIORITY_SLEEP_MASK);
+@@ -475,7 +483,7 @@ gic_v3_irq_sleep_exit(void)
+ 	vm_offset_t gicr = gicr_cpu_base[cpu_number()];
+ 
+ 	if (gicr != 0) {
+-		*(volatile uint8_t *)(gicr + GICR_IPRIORITYR(GIC_INTID_VTIMER)) = GIC_PRIORITY_DEFAULT;
++		*(volatile uint8_t *)(gicr + GICR_IPRIORITYR(gic_vtimer_intid)) = GIC_PRIORITY_DEFAULT;
+ 	}
+ 	__builtin_arm_dsb(DSB_SY);
+ 	__builtin_arm_wsr64("ICC_PMR_EL1", 0xff);
+@@ -515,7 +523,7 @@ gic_v3_irq_cpu_init(void)
+ {
+ 	int cpu = cpu_number();
+ 	vm_offset_t gicr;
+-	uint32_t mine = 1u << GIC_INTID_VTIMER;
++	uint32_t mine;
+ 
+ 	/*
+ 	 * (the device tree's node is read once, by the boot processor; the rest is done every time a
+@@ -523,7 +531,7 @@ gic_v3_irq_cpu_init(void)
+ 	 * has started again: its CPU interface and its redistributor were left with everything off)
+ 	 */
+ 	if (gicd_base == 0) {
+-		DTEntry entry;
++		DTEntry entry, chosen;
+ 		void const *prop;
+ 		unsigned int prop_size;
+ 
+@@ -572,9 +580,15 @@ gic_v3_irq_cpu_init(void)
+ 				gic_espi_most = GIC_INTID_ESPI_MIN - 1 + 32 * ((typer >> 27) + 1);
+ 			}
+ 		}
++		if (SecureDTLookupEntry(NULL, "/chosen", &chosen) == kSuccess &&
++		    SecureDTGetProperty(chosen, "darwin-board", &prop, &prop_size) == kSuccess &&
++		    prop_size >= 4 && strncmp((const char *)prop, "veux", 4) == 0) {
++			gic_vtimer_intid = 19; /* veux-fdt.dts arm,armv8-timer virtual PPI 3 */
++		}
+ 	} else if (gic_cpu_up[cpu]) {
+ 		return;                 /* already set up, and not shut down since */
+ 	}
++	mine = 1u << gic_vtimer_intid;
+ 
+ 	/* System-register CPU interface */
+ 	__builtin_arm_wsr64("ICC_SRE_EL1", __builtin_arm_rsr64("ICC_SRE_EL1") | 1);
+@@ -612,7 +626,7 @@ gic_v3_irq_cpu_init(void)
+ 	/* Virtual timer PPI (and those): Group 1 (IRQ), default priority, enabled */
+ 	gic_write32(gicr + GICR_IGROUPR0, gic_read32(gicr + GICR_IGROUPR0) | mine);
+ 	gic_write32(gicr + GICR_IGRPMODR0, gic_read32(gicr + GICR_IGRPMODR0) & ~mine);
+-	*(volatile uint8_t *)(gicr + GICR_IPRIORITYR(GIC_INTID_VTIMER)) = GIC_PRIORITY_DEFAULT;
++	*(volatile uint8_t *)(gicr + GICR_IPRIORITYR(gic_vtimer_intid)) = GIC_PRIORITY_DEFAULT;
+ 	gic_write32(gicr + GICR_ISENABLER0, mine);
+ 
+ 	/* Distributor: affinity routing, Group 1 enabled (normally already so) */
+@@ -638,8 +652,15 @@ gic_v3_irq_cpu_init(void)
+ 	gic_cpu_up[cpu] = true;
+ 
+ 	ml_install_interrupt_handler(NULL, 0, NULL, gic_irq_handler, NULL);
+-	kprintf("gic: v3, distributor %p, cpu %d's redistributor %p, virtual timer on PPI %d\n",
+-	    (void *)gicd_base, cpu, (void *)gicr, GIC_INTID_VTIMER);
++	if (cpu == 0) {
++		extern void loader_log_line(const char *line);
++		char msg[128];
++		snprintf(msg, sizeof(msg), "gic: v3, distributor %p, cpu %d's redistributor %p, virtual timer on PPI %u\n",
++		    (void *)gicd_base, cpu, (void *)gicr, gic_vtimer_intid);
++		loader_log_line(msg);
++	}
++	kprintf("gic: v3, distributor %p, cpu %d's redistributor %p, virtual timer on PPI %u\n",
++	    (void *)gicd_base, cpu, (void *)gicr, gic_vtimer_intid);
+ }
+ 
+ #endif /* GENERIC_GIC_V3_IRQ */
+diff --git a/arch/arm64/kernel/loader_return.c b/arch/arm64/kernel/loader_return.c
+index 3e45a224..cb35bfe0 100644
+--- a/arch/arm64/kernel/loader_return.c
++++ b/arch/arm64/kernel/loader_return.c
+@@ -60,6 +60,7 @@ extern void hakios_imu_quiesce(void);
+ extern void hakios_goodix_quiesce(void);
+ extern void hakios_fts_quiesce(void);
+ extern void hakios_ft5x06_quiesce(void);
++extern void hakios_goodix_i2c_quiesce(void);
+ extern void hakios_torch_quiesce(void);
+ extern void hakios_bt_wcn6750_quiesce(void);
+ extern void hakios_backlight_quiesce(void);
+@@ -614,9 +615,11 @@ loader_return(void)
+ 		return;
+ 	}
+ 	quiescing = true;
++	extern void hakios_rpm_glink_quiesce(void);
+ 	hakios_bt_uart_quiesce();     /* Bluetooth enable low and its power/clock votes dropped */
+ 	hakios_ufs_quiesce();          /* this kernel's requests to the storage done, UEFI's list as it was, for the log */
+ 	hakios_adreno_quiesce();       /* the GPU block, if it was started, has tables in memory that is about to be reused */
++	hakios_rpm_glink_quiesce();    /* close RPM GLINK before returning to the loader */
+ 	hakios_wifi_quiesce();         /* the Wi-Fi DSP, if it still runs (a panic), is not left to itself */
+ 	hakios_bt_wcn6750_quiesce();   /* the WCN6750 (board/bt_wcn6750.c) held in reset, its UART stopped */
+ 	hakios_adsp_quiesce();         /* nor the audio DSP */
+@@ -627,6 +630,7 @@ loader_return(void)
+ 	hakios_goodix_quiesce();       /* the Goodix touch controller's polling stopped, the chip powered down, if it was powered up */
+ 	hakios_fts_quiesce();          /* the FocalTech touch controller's polling stopped and the chip powered off, likewise */
+ 	hakios_ft5x06_quiesce();       /* ... and the one on I2C, its bus's pins given back as they were found */
++	hakios_goodix_i2c_quiesce();   /* ... and Goodix GT9896 on I2C, likewise */
+ 	hakios_torch_quiesce();        /* the flashlight off, if it was lit */
+ 	hakios_backlight_quiesce();     /* the panel's light back where the loader expects it */
+ 	hakios_display_quiesce();       /* the panel back on the firmware's framebuffer, the frame on it copied there (flipping) */

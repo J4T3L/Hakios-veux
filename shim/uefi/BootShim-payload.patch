@@ -1,0 +1,30 @@
+diff --git a/BootShim/BootShim.S b/BootShim/BootShim.S
+index 69e9979..ebf712e 100644
+--- a/BootShim/BootShim.S
++++ b/BootShim/BootShim.S
+@@ -33,6 +33,25 @@ _CopyLoop:
+   stp   x2, x3, [x5], #16
+   subs  x6, x6, #16
+   b.ne  _CopyLoop
++
++  /* Copy optional trailing HakiOS XNUP payload to PAYLOAD_BASE (0xF0000000) */
++  ldr   w2, [x4]
++  mov   w3, #0x4e58
++  movk  w3, #0x5055, lsl #16
++  cmp   w2, w3
++  b.ne  _DonePayload
++  ldr   w6, [x4, #4]
++  add   x6, x6, #23
++  and   x6, x6, #~15
++  mov   x5, #0xf0000000
++
++_CopyPayload:
++  ldp   x2, x3, [x4], #16
++  stp   x2, x3, [x5], #16
++  subs  x6, x6, #16
++  b.ne  _CopyPayload
++
++_DonePayload:
+   ldr   x5, _StackBase
+ 
+ _Entry:

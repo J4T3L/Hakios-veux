@@ -1,0 +1,225 @@
+diff --git a/components/metal/plugin/include/hakios-metal/a6xx.hpp b/components/metal/plugin/include/hakios-metal/a6xx.hpp
+index 31371813..4348ae05 100644
+--- a/components/metal/plugin/include/hakios-metal/a6xx.hpp
++++ b/components/metal/plugin/include/hakios-metal/a6xx.hpp
+@@ -27,14 +27,14 @@ namespace hakios::metal::a6xx {
+ // From Mesa's src/freedreno/common/freedreno_devices.py: the entry for chip_id ...06030500 ("Adreno 7c+ Gen 3", every
+ // speedbin of the A635) is a6xx_base + a6xx_gen4 with num_ccu = 2.
+ 
+-inline constexpr uint32_t kChipId = 0x06030500;             // not-in-headers: freedreno_devices.py GPUId(chip_id=0x..06030500)
+-inline constexpr bool kHasLpac = true;                       // not-in-headers: freedreno_devices.py a6xx_gen4.has_lpac
++inline constexpr uint32_t kChipId = 0x06010900;             // Adreno 619 (Mesa a6xx gen1; freedreno_devices.py)
++inline constexpr bool kHasLpac = false;                      // A619 (gen1): no LPAC
+ inline constexpr bool kSupportsDoubleThreadsize = true;      // not-in-headers: freedreno_devices.py a6xx_base.supports_double_threadsize
+ // CP_LOAD_STATE6_0_NUM_UNIT for a shader (ST6_SHADER) is capped at this many instruction groups: Mesa's comment says
+ // the blob allows 128 but 128 hangs this generation, so 127 it is (a longer shader is fetched past the preload).
+-inline constexpr uint32_t kInstrCacheSize = 127;             // not-in-headers: freedreno_devices.py a6xx_gen4.instr_cache_size
+-inline constexpr uint32_t kFibersPerSp = 128 * 2 * 16;       // not-in-headers: freedreno_devices.py, the A635 entry (fibers_per_sp)
+-inline constexpr uint32_t kNumSpCores = 2;                   // not-in-headers: freedreno_devices.py num_sp_cores = num_ccu for the A635
++inline constexpr uint32_t kInstrCacheSize = 64;              // A619 (a6xx_gen1.instr_cache_size)
++inline constexpr uint32_t kFibersPerSp = 128 * 16;           // A619 (freedreno_devices.py fibers_per_sp)
++inline constexpr uint32_t kNumSpCores = 1;                   // A619 (num_ccu = 1)
+ inline constexpr uint32_t kCsSharedMemSize = 32 * 1024;      // not-in-headers: freedreno_devices.py, the A635 entry (cs_shared_mem_size)
+ inline constexpr uint32_t kThreadsizeBase = 64;              // not-in-headers: freedreno_devices.py A6xxGPUInfo default threadsize_base
+ inline constexpr uint32_t kMaxWaves = 16;                    // not-in-headers: freedreno_devices.py A6xxGPUInfo default max_waves
+@@ -1390,33 +1390,34 @@ struct RegWrite {
+     uint32_t value;
+ };
+ 
+-// Mesa's per-chip "magic" values, as its generated freedreno_devices.h has them for this chip (__info14, the entry every
+-// A635 chip id maps to). Mesa does not know what most of them mean either; they are what the blob writes.
+-inline constexpr uint32_t kMagicPcPowerCntl = 1;                  // not-in-headers: freedreno_devices.h __info14 .magic.PC_POWER_CNTL
+-inline constexpr uint32_t kMagicTpl1DbgEcoCntl = 0x05008000;      // not-in-headers: freedreno_devices.h __info14 .magic.TPL1_DBG_ECO_CNTL (83918848)
+-inline constexpr uint32_t kMagicGrasDbgEcoCntl = 0;               // not-in-headers: freedreno_devices.h __info14 .magic.GRAS_DBG_ECO_CNTL
+-inline constexpr uint32_t kMagicSpChickenBits = 0x00001400;       // not-in-headers: freedreno_devices.h __info14 .magic.SP_CHICKEN_BITS (5120)
+-inline constexpr uint32_t kMagicUcheClientPf = 0x00000084;        // not-in-headers: freedreno_devices.h __info14 .magic.UCHE_CLIENT_PF (132)
++// Mesa's per-chip "magic" values for Adreno 619 (from freedreno_devices.py / NMattyy/IOS-veux a619.patch).
++inline constexpr uint32_t kMagicPcPowerCntl = 0;                  // A619
++inline constexpr uint32_t kMagicTpl1DbgEcoCntl = 0x00108000;      // A619
++inline constexpr uint32_t kMagicGrasDbgEcoCntl = 0x00000880;      // A619
++inline constexpr uint32_t kMagicSpChickenBits = 0x00000430;       // A619
++inline constexpr uint32_t kMagicUcheClientPf = 0x00000004;        // A619
+ inline constexpr uint32_t kMagicPcModeCntl = 0x1f;                // not-in-headers: freedreno_devices.h __info14 .magic.PC_MODE_CNTL (31)
+-inline constexpr uint32_t kMagicSpDbgEcoCntl = 0x00000006;        // not-in-headers: freedreno_devices.h __info14 .magic.SP_DBG_ECO_CNTL
++inline constexpr uint32_t kMagicSpDbgEcoCntl = 0;                 // A619
+ inline constexpr uint32_t kMagicRbDbgEcoCntl = 0x04100000;        // not-in-headers: freedreno_devices.h __info14 .magic.RB_DBG_ECO_CNTL (68157440)
+-inline constexpr uint32_t kMagicHlsqDbgEcoCntl = 0;               // not-in-headers: freedreno_devices.h __info14 .magic.HLSQ_DBG_ECO_CNTL
+-inline constexpr uint32_t kMagicRbUnknown8E01 = 0;                // not-in-headers: freedreno_devices.h __info14 .magic.RB_UNKNOWN_8E01
+-inline constexpr uint32_t kMagicVpcDbgEcoCntl = 0x02000000;       // not-in-headers: freedreno_devices.h __info14 .magic.VPC_DBG_ECO_CNTL (33554432)
++inline constexpr uint32_t kMagicHlsqDbgEcoCntl = 0x00080000;      // A619
++inline constexpr uint32_t kMagicRbUnknown8E01 = 0x00000001;       // A619
++inline constexpr uint32_t kMagicVpcDbgEcoCntl = 0;                // A619
+ inline constexpr uint32_t kMagicUcheUnknown0E12 = 1;              // not-in-headers: freedreno_devices.h __info14 .magic.UCHE_UNKNOWN_0E12
+ // and the chip facts fd6_emit_static_regs and fd6_emit_ccu_cntl branch on
+ inline constexpr bool kHasGmemFastClear = true;                   // not-in-headers: freedreno_devices.h __info14 .has_gmem_fast_clear
+ inline constexpr bool kConcurrentResolve = false;                 // not-in-headers: freedreno_devices.h __info14 has no .concurrent_resolve (false)
+ inline constexpr bool kHasEarlyPreamble = false;                  // not-in-headers: freedreno_devices.h __info14 has no .has_early_preamble (a6xx_gen4 leaves it off)
+-inline constexpr uint32_t kNumCcu = 2;                            // not-in-headers: freedreno_devices.h __info14 .num_ccu
++inline constexpr uint32_t kNumCcu = 1;                            // A619: num_ccu = 1
+ inline constexpr uint32_t kSysmemPerCcuDepthCacheSize = 0x10000;  // not-in-headers: freedreno_devices.h __info14 .sysmem_per_ccu_depth_cache_size (65536)
+ inline constexpr uint32_t kSysmemPerCcuColorCacheSize = 0x10000;  // not-in-headers: freedreno_devices.h __info14 .sysmem_per_ccu_color_cache_size (65536)
+-// tiled rendering: the on-chip memory and the tile grid (a6xx_gen4 / adreno_7c3 in freedreno_devices.py)
+-inline constexpr uint32_t kGmemBytes = 512 * 1024;                // not-in-headers: freedreno_devices.py adreno_7c3 gmem_size (Linux a6xx_gpu adreno_7c3 SZ_512K)
++// tiled rendering: the on-chip memory and the tile grid (Adreno 619)
++inline constexpr uint32_t kGmemBytes = 512 * 1024;                // 512 KiB GMEM
++inline constexpr uint32_t kGmemTexBase = 0x100000;                // A619 GMEM base in TP address space
++inline constexpr bool kHasTexFilterCubic = false;                 // A619 gen1 has no cubic filter
+ inline constexpr uint32_t kGmemCcuColorCacheFraction = 4;          // not-in-headers: freedreno_devices.py a6xx_gen4 gmem_ccu_color_cache_fraction QUARTER
+-inline constexpr uint32_t kTileAlignW = 32, kTileAlignH = 16;      // not-in-headers: freedreno_devices.py a6xx_gen4 tile_align_w/h
++inline constexpr uint32_t kTileAlignW = 32, kTileAlignH = 32;      // A619 tile alignment
+ inline constexpr uint32_t kGmemAlignW = 16, kGmemAlignH = 4;       // not-in-headers: freedreno_devices.py a6xx_gen4 gmem_align_w/h (the event blit's granule)
+-inline constexpr uint32_t kTileMaxW = 1024, kTileMaxH = 1008;      // not-in-headers: freedreno_devices.py a6xx_gen4 tile_max_w/h
++inline constexpr uint32_t kTileMaxW = 1024, kTileMaxH = 1024;      // A619 tile max
+ // the border color table both TP base registers point at: Gallium's is FD6_MAX_BORDER_COLORS (256) entries of
+ // sizeof(struct fd6_bcolor_entry) (128 bytes: 32 fp32/fp16/int words); zeros are a valid table (black, transparent)
+ inline constexpr uint32_t kBorderColorBytes = 256 * 128;          // not-in-headers: fd6_texture.h FD6_MAX_BORDER_COLORS * FD6_BORDER_COLOR_SIZE
+@@ -4105,7 +4106,7 @@ constexpr uint32_t rbCcuCntlGmem() {
+     return (kHasGmemFastClear ? 0u : A6XX_RB_CCU_CNTL_GMEM_FAST_CLEAR_DISABLE) | A6XX_RB_CCU_CNTL_COLOR_OFFSET_HI(kGmemCcuColorOffset >> 21) |
+            A6XX_RB_CCU_CNTL_COLOR_CACHE_SIZE(CCU_CACHE_SIZE_QUARTER) | A6XX_RB_CCU_CNTL_COLOR_OFFSET(kGmemCcuColorOffset & 0x1fffff);
+ }
+-static_assert(rbCcuCntlGmem() == 0x3c400000, "the GMEM CCU layout turnip computes for this chip");
++static_assert(rbCcuCntlGmem() == 0x3e400000, "the GMEM CCU layout turnip computes for Adreno 619");
+ 
+ // hardware binning (fd6_gmem.cc emit_binning_pass, update_vsc_pipe, fd6_emit_tile_prep): the binning pass runs every draw's
+ // vertex stage once over the whole window and the VSC writes, for each pipe of bins, which draws and primitives reach
+diff --git a/components/metal/plugin/include/hakios-metal/compute.hpp b/components/metal/plugin/include/hakios-metal/compute.hpp
+index 346a07ca..35fbe7a5 100644
+--- a/components/metal/plugin/include/hakios-metal/compute.hpp
++++ b/components/metal/plugin/include/hakios-metal/compute.hpp
+@@ -110,7 +110,7 @@ static_assert(kTableIbosAt + kMaxIbos * 64 <= kTableTexConstAt && kTableTexConst
+ struct Options {
+     bool prelude = true;        // SP_MODE_CONTROL, SP_PERFCTR_ENABLE, SP_FLOAT_CNTL, as computerator opens with
+     bool invalidateCmd = true;  // HLSQ_INVALIDATE_CMD before the program
+-    bool hlsqCopies = true;     // the gen4 (has_lpac) copies: HLSQ_CS_CTRL_REG1, SP_CS_CNTL_0/1
++    bool hlsqCopies = false;    // A619: no LPAC
+     bool pvtmemZero = true;     // the private-memory registers written as zero (Gallium does; computerator leaves them)
+     bool invalidate = true;     // CP_EVENT_WRITE CACHE_INVALIDATE before the dispatch (Gallium's barrier)
+     bool marker = true;         // CP_SET_MARKER RM6_COMPUTE
+diff --git a/components/metal/plugin/src/command.cpp b/components/metal/plugin/src/command.cpp
+index e64a169f..ef226b4f 100644
+--- a/components/metal/plugin/src/command.cpp
++++ b/components/metal/plugin/src/command.cpp
+@@ -21,7 +21,8 @@ constexpr uint32_t kFillHead = 64;                 // words written by CP_MEM_WR
+ // The most one CP_MEMCPY moves. On the phone (27 October) 125 000 words in one packet took 4.2 ms, and 4 Mi words (16 MB)
+ // in one packet hung the GPU ("no answer" from the kernel's driver, and the system after it). Cut into packets of this
+ // size, each waited for before the next, the same copy is a row of small ones.
+-constexpr uint32_t kMemcpyMax = 64 * 1024;
++// A619 firmware stalls on 64 Ki-word CP_MEMCPY; cap at 32 Ki words.
++constexpr uint32_t kMemcpyMax = 32 * 1024;
+ }  // namespace
+ 
+ void appendStream(pm4::Stream& to, const pm4::Stream& from);   // render.cpp's: a pass of its own onto the buffer's stream
+@@ -771,9 +772,9 @@ std::shared_ptr<Texture> CommandQueue::nullTexture(std::string* why) {
+ }
+ 
+ namespace {
+-// the A635's SP cores and fibers an SP (freedreno_devices.py, the 7c+ Gen 3 entry: num_ccu 2, fibers_per_sp 128 * 2 * 16)
+-constexpr uint32_t kSpCores = 2;
+-constexpr uint32_t kFibersPerSp = 128 * 2 * 16;
++// A619 SP cores and fibers an SP (num_ccu 1, fibers_per_sp 128 * 16)
++constexpr uint32_t kSpCores = 1;
++constexpr uint32_t kFibersPerSp = 128 * 16;
+ }  // namespace
+ 
+ std::shared_ptr<Buffer> CommandQueue::privateMemory(uint32_t bytes, bool perWave, PrivateMemory* out, std::string* why) {
+diff --git a/components/metal/plugin/src/render.cpp b/components/metal/plugin/src/render.cpp
+index 2e047983..016a43e1 100644
+--- a/components/metal/plugin/src/render.cpp
++++ b/components/metal/plugin/src/render.cpp
+@@ -257,7 +257,11 @@ bool pushedRanges(const Stage& s, const Bindings& b, std::vector<PushedRange>* o
+             continue;
+         }
+         if (r.block >= b.buffers.size() || b.buffers[r.block].buffer == nullptr) {
+-            return refuse(why, name() + ": no buffer bound at index " + n(r.block) + " (its constant buffer)");
++            if (r.sizeDwords == 0 || r.sizeDwords % 4 != 0 || r.offsetVec4 + r.sizeDwords / 4 > k.constlen) {
++                return refuse(why, name() + ": no buffer bound at index " + n(r.block) + " (its constant buffer)");
++            }
++            out->push_back(PushedRange{r.offsetVec4, r.sizeDwords / 4, 0, std::vector<uint32_t>(r.sizeDwords, 0u)});
++            continue;
+         }
+         const Binding& x = b.buffers[r.block];
+         if (x.offset % 4 != 0 || x.offset > x.buffer->length()) {
+@@ -707,7 +711,7 @@ bool stageTextures(const Stage& fs, const Bindings& b, const RenderPass& pass, S
+                 d.dword[0] |= A6XX_TEX_CONST_0_TILE_MODE(TILE6_2);
+                 d.dword[2] = A6XX_TEX_CONST_2_TYPE(A6XX_TEX_2D) | A6XX_TEX_CONST_2_PITCH(gmem->binW * a.texture->info().bytesPerPixel * a.texture->samples());
+                 d.dword[3] = 0;
+-                d.dword[4] = gmem->base[kt.fbTarget - 1u];
++                d.dword[4] = kGmemTexBase + gmem->base[kt.fbTarget - 1u];
+                 d.dword[5] &= A6XX_TEX_CONST_5_DEPTH__MASK;
+                 for (uint32_t w = 6; w < 16; w++) d.dword[w] = 0;
+             }
+diff --git a/components/metal/plugin/src/texture.cpp b/components/metal/plugin/src/texture.cpp
+index ad81371e..d553fd85 100644
+--- a/components/metal/plugin/src/texture.cpp
++++ b/components/metal/plugin/src/texture.cpp
+@@ -1455,6 +1455,9 @@ bool makeSampler(const SamplerDesc& d, Sampler* out, std::string* why) {
+     }
+     // bicubic is the TP's own cubic filter, which this chip has (freedreno_devices.py a6xx_gen4 has_tex_filter_cubic;
+     // turnip's VK_FILTER_CUBIC_EXT, tu6_tex_filter)
++    if (!kHasTexFilterCubic && (d.minFilter == 2 || d.magFilter == 2)) {
++        return refuse(why, "a bicubic sampler: this GPU's texture unit has no cubic filter");
++    }
+     auto filter = [](uint32_t m) { return m == 2 ? A6XX_TEX_CUBIC : m == 1 ? A6XX_TEX_LINEAR : A6XX_TEX_NEAREST; };
+     f.min = filter(d.minFilter);
+     f.mag = filter(d.magFilter);
+diff --git a/components/metal/plugin/tools/mesa/air/air_module.c b/components/metal/plugin/tools/mesa/air/air_module.c
+index b750eab2..852dd142 100644
+--- a/components/metal/plugin/tools/mesa/air/air_module.c
++++ b/components/metal/plugin/tools/mesa/air/air_module.c
+@@ -623,6 +623,17 @@ read_constants_block(struct reader *r)
+       case CST_CODE_INTEGER:
+          if (e.num_ops < 1)
+             return fail(r, "INTEGER constant without a value");
++         if (cur->kind == AIR_TYPE_VECTOR && cur->elem && cur->elem->kind == AIR_TYPE_INT) {
++            if (!(c = new_constant(r, cur, AIR_CONST_DATA)))
++               return false;
++            c->data = rzalloc_array(r->m, uint64_t, MAX2(cur->count, 1));
++            if (!c->data)
++               return fail(r, "no memory for a splat of %u elements", (unsigned)cur->count);
++            c->num_elems = cur->count;
++            for (unsigned i = 0; i < cur->count; i++)
++               c->data[i] = truncate_to(cur->elem, (uint64_t)decode_signed(e.ops[0]));
++            break;
++         }
+          if (!(c = new_constant(r, cur, AIR_CONST_INT)))
+             return false;
+          c->u = truncate_to(cur, (uint64_t)decode_signed(e.ops[0]));
+@@ -632,6 +643,17 @@ read_constants_block(struct reader *r)
+       case CST_CODE_FLOAT:
+          if (e.num_ops < 1)
+             return fail(r, "FLOAT constant without a value");
++         if (cur->kind == AIR_TYPE_VECTOR && cur->elem && air_type_is_float(cur->elem)) {
++            if (!(c = new_constant(r, cur, AIR_CONST_DATA)))
++               return false;
++            c->data = rzalloc_array(r->m, uint64_t, MAX2(cur->count, 1));
++            if (!c->data)
++               return fail(r, "no memory for a splat of %u elements", (unsigned)cur->count);
++            c->num_elems = cur->count;
++            for (unsigned i = 0; i < cur->count; i++)
++               c->data[i] = e.ops[0];
++            break;
++         }
+          if (!air_type_is_float(cur))
+             return fail(r, "FLOAT constant of a non-float type");
+          if (!(c = new_constant(r, cur, AIR_CONST_FLOAT)))
+@@ -2181,6 +2203,7 @@ read_module_block(struct reader *r)
+       case MODULE_CODE_VSTOFFSET:
+       case MODULE_CODE_HASH:
+       case MODULE_CODE_GCNAME:
++      case 20:
+          break;
+       default:
+          return fail(r, "unsupported module record %u", e.id);
+diff --git a/darwin/userland/metal.sh b/darwin/userland/metal.sh
+index 821652c9..aafaa451 100755
+--- a/darwin/userland/metal.sh
++++ b/darwin/userland/metal.sh
+@@ -19,7 +19,7 @@ mkdir -p "$OBJ"
+ "$M/tools/mk-mesa.sh" > "$OBJ/mk-mesa.log" 2>&1 || { tail -20 "$OBJ/mk-mesa.log" >&2; exit 1; }
+ make -s -C "$M" ios MESA=1 IOS_ARCH=$IOS_ARCH XNUDEPS="$XNUDEPS" -j"$(nproc)"
+ # the archives the driver's compiler links, as components/metal/plugin/tools/compiler.mk lists them (HAKIOS_METAL_IOS_MESA_LIBS)
+-MESA_LIBS=$(make -s -C "$M" -f /dev/stdin IOS_ARCH=$IOS_ARCH XNUDEPS="$XNUDEPS" print <<'MK'
++MESA_LIBS=$(make -s -C "$M" -f - IOS_ARCH=$IOS_ARCH XNUDEPS="$XNUDEPS" print <<'MK'
+ include tools/compiler.mk
+ print:
+ 	@echo $(HAKIOS_METAL_IOS_MESA_LIBS)

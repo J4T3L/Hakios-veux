@@ -1,0 +1,414 @@
+diff --git a/drivers/board/Kconfig b/drivers/board/Kconfig
+index 14befa03..da8593e0 100644
+--- a/drivers/board/Kconfig
++++ b/drivers/board/Kconfig
+@@ -201,6 +201,14 @@ config TOUCH_FT5X06
+ 	  A FocalTech controller of the FT5x06 register family (FT5x06, FT5x46, FT6x36 ...) on two of the SoC's pins as
+ 	  I2C, driven by hand (board/ft5x06.c, the board's "touch-ft5x06" and touch-i2c { }). No firmware is uploaded.
+ 
++config TOUCH_GOODIX_I2C
++	bool "Goodix GTX8 (GT9896) touch screens on I2C"
++	default y
++	select QCOM_TLMM
++	help
++	  A Goodix GTX8/GT9896 controller on two of the SoC's pins as I2C (board/goodix_i2c.c, the board's
++	  "touch-goodix-i2c" and touch-i2c { }).
++
+ config ADRENO_A6XX
+ 	bool "Adreno 6xx GPU (A660 family): started, and Metal's device for Darwin"
+ 	default y
+diff --git a/drivers/board/adreno.c b/drivers/board/adreno.c
+index 1ebc7a62..92bcf359 100644
+--- a/drivers/board/adreno.c
++++ b/drivers/board/adreno.c
+@@ -110,6 +110,7 @@
+ #include "smmu.h"
+ #include "cache.h"
+ #include "adreno_profile.h"
++#include "adreno_a619.h"
+ 
+ #include "board.h"
+ #include "log.h"
+@@ -3217,6 +3218,10 @@ gpu_block_stop(void)
+ void
+ hakios_adreno_quiesce(void)
+ {
++	if (hakios_board_has(HAKIOS_HAS_GPU_A619)) {
++		hakios_a619_quiesce();
++		return;
++	}
+ 	if (cx_off) {
+ 		return;
+ 	}
+@@ -3406,6 +3411,10 @@ static void gpu_block_stop(void);
+ void
+ hakios_gpu_stop(void)
+ {
++	if (hakios_board_has(HAKIOS_HAS_GPU_A619)) {
++		hakios_a619_stop();
++		return;
++	}
+ 	if (gpu_kept) {
+ 		uint32_t waited = 0;
+ 
+@@ -3432,6 +3441,12 @@ hakios_adreno_stop(void)
+ {
+ 	uint32_t dirty = 0;
+ 
++	if (hakios_board_has(HAKIOS_HAS_GPU_A619)) {
++		if (hakios_a619_ready() && !(PE_parse_boot_argn("adreno_dirty", &dirty, sizeof(dirty)) && dirty)) {
++			HakiosGPUStop();
++		}
++		return;
++	}
+ 	if (gpu_kept && !(PE_parse_boot_argn("adreno_dirty", &dirty, sizeof(dirty)) && dirty)) {
+ 		HakiosGPUStop();
+ 	}
+@@ -3440,6 +3455,9 @@ hakios_adreno_stop(void)
+ bool
+ hakios_gpu_ready(void)
+ {
++	if (hakios_board_has(HAKIOS_HAS_GPU_A619)) {
++		return hakios_a619_ready();
++	}
+ 	return gpu_kept;
+ }
+ 
+@@ -3453,6 +3471,9 @@ hakios_adreno_core_mhz(void)
+ {
+ 	uint32_t hz;
+ 
++	if (hakios_board_has(HAKIOS_HAS_GPU_A619)) {
++		return hakios_a619_core_mhz();
++	}
+ 	if (!gpu_kept || !core_is_on) {
+ 		return 0;
+ 	}
+@@ -3464,6 +3485,9 @@ hakios_adreno_core_mhz(void)
+ bool
+ hakios_gpu_parameter(uint32_t which, uint64_t *value)
+ {
++	if (hakios_board_has(HAKIOS_HAS_GPU_A619)) {
++		return hakios_a619_parameter(which, value);
++	}
+ 	if (gpu_profile == NULL) { return false; }
+ 	switch (which) {
+ 	case 0x01:                              /* GPU_ID: none, the chip ID says it */
+@@ -3523,6 +3547,9 @@ hakios_gpu_parameter(uint32_t which, uint64_t *value)
+ uint64_t
+ hakios_gpu_address(uint64_t size)
+ {
++	if (hakios_board_has(HAKIOS_HAS_GPU_A619)) {
++		return hakios_a619_address(size);
++	}
+ 	/*
+ 	 * (a size of 0, or one within a granule of 2^64, made a span of 0: an address given and not taken from the free
+ 	 * list, given again to the next buffer, and its free later a hole of nothing that made the real one's look freed twice)
+@@ -3555,6 +3582,10 @@ hakios_gpu_address_free(uint64_t address, uint64_t size)
+ {
+ 	unsigned at;
+ 
++	if (hakios_board_has(HAKIOS_HAS_GPU_A619)) {
++		hakios_a619_address_free(address, size);
++		return;
++	}
+ 	size = gpu_address_span(size);
+ 	for (at = 0; at < gpu_free_count && gpu_free[at].start < address; at++) {
+ 	}
+@@ -3604,6 +3635,10 @@ void
+ hakios_gpu_space(uint64_t *used, uint32_t *live, uint64_t *largest, unsigned *holes, unsigned *most, uint64_t *lost,
+     uint32_t *refused)
+ {
++	if (hakios_board_has(HAKIOS_HAS_GPU_A619)) {
++		hakios_a619_space(used, live, largest, holes, most, lost, refused);
++		return;
++	}
+ 	*largest = 0;
+ 	for (unsigned i = 0; i < gpu_free_count; i++) {
+ 		if (gpu_free[i].size > *largest) {
+@@ -3622,19 +3657,31 @@ hakios_gpu_space(uint64_t *used, uint32_t *live, uint64_t *largest, unsigned *ho
+ bool
+ hakios_gpu_map(uint64_t address, uint64_t phys, bool read_only)
+ {
++	if (hakios_board_has(HAKIOS_HAS_GPU_A619)) {
++		return hakios_a619_map(address, phys, read_only);
++	}
+ 	return space_map(&core_space, address, phys, PTE_CORE | (read_only ? PTE_READ_ONLY : 0));
+ }
+ 
+ void
+ hakios_gpu_mapped(void)
+ {
++	if (hakios_board_has(HAKIOS_HAS_GPU_A619)) {
++		hakios_a619_mapped();
++		return;
++	}
+ 	space_commit(&core_space);
+ }
+ 
+ bool
+ hakios_gpu_unmap(uint64_t address, uint64_t size)
+ {
+-	uint32_t context = smmu_context(&core_space);
++	uint32_t context;
++
++	if (hakios_board_has(HAKIOS_HAS_GPU_A619)) {
++		return hakios_a619_unmap(address, size);
++	}
++	context = smmu_context(&core_space);
+ 
+ 	for (uint64_t offset = 0; offset < size; offset += 4096) {
+ 		space_map(&core_space, address + offset, 0, 0);
+@@ -3661,6 +3708,10 @@ hakios_gpu_unmap(uint64_t address, uint64_t size)
+ void
+ hakios_gpu_to_memory(void *start, uint64_t size)
+ {
++	if (hakios_board_has(HAKIOS_HAS_GPU_A619)) {
++		hakios_a619_to_memory(start, size);
++		return;
++	}
+ 	to_memory((vm_offset_t)start, size);
+ }
+ 
+@@ -3710,7 +3761,12 @@ SYSCTL_PROC(_kern_hakios, OID_AUTO, gpu_memory, CTLTYPE_STRING | CTLFLAG_RD | CT
+ bool
+ hakios_gpu_done(uint32_t fence)
+ {
+-	volatile uint32_t *word = (volatile uint32_t *)(core_scratch.memory + GPU_FENCE_AT);
++	volatile uint32_t *word;
++
++	if (hakios_board_has(HAKIOS_HAS_GPU_A619)) {
++		return hakios_a619_done(fence);
++	}
++	word = (volatile uint32_t *)(core_scratch.memory + GPU_FENCE_AT);
+ 
+ 	to_memory((vm_offset_t)word, 4);
+ 	return (int32_t)(*word - fence) >= 0;
+@@ -3719,6 +3775,9 @@ hakios_gpu_done(uint32_t fence)
+ uint32_t
+ hakios_gpu_last(void)
+ {
++	if (hakios_board_has(HAKIOS_HAS_GPU_A619)) {
++		return hakios_a619_last();
++	}
+ 	return gpu_fence;
+ }
+ 
+@@ -3777,6 +3836,10 @@ gpu_times(void)
+ void
+ hakios_gpu_worked(uint64_t *microseconds, uint32_t *submissions, uint32_t by[7])
+ {
++	if (hakios_board_has(HAKIOS_HAS_GPU_A619)) {
++		hakios_a619_worked(microseconds, submissions, by);
++		return;
++	}
+ 	gpu_times();
+ 	*microseconds = gpu_ticks * 10 / 192;
+ 	*submissions = gpu_timed_count;
+@@ -3796,6 +3859,10 @@ hakios_gpu_submit(const uint64_t *addresses, const uint32_t *words, uint32_t cou
+ {
+ 	uint32_t wanted, room = 0;
+ 
++	if (hakios_board_has(HAKIOS_HAS_GPU_A619)) {
++		return hakios_a619_submit(addresses, words, count);
++	}
++
+ 	if (count > RING_WORDS / 4) {
+ 		return 0;               /* (more than the ring holds: and 26 + 4 x count wraps from 2^30 on) */
+ 	}
+@@ -3853,6 +3920,10 @@ hakios_gpu_submit(const uint64_t *addresses, const uint32_t *words, uint32_t cou
+ void
+ hakios_gpu_ib(uint64_t ib[2])
+ {
++	if (hakios_board_has(HAKIOS_HAS_GPU_A619)) {
++		hakios_a619_ib(ib);
++		return;
++	}
+ 	ib[0] = rd(gpu.base + CP_IB1_REM_SIZE) != 0 ? (uint64_t)rd(gpu.base + CP_IB1_BASE + 4) << 32 | rd(gpu.base + CP_IB1_BASE) : 0;
+ 	ib[1] = rd(gpu.base + CP_IB2_REM_SIZE) != 0 ? (uint64_t)rd(gpu.base + CP_IB2_BASE + 4) << 32 | rd(gpu.base + CP_IB2_BASE) : 0;
+ }
+@@ -3861,7 +3932,13 @@ hakios_gpu_ib(uint64_t ib[2])
+ void
+ hakios_gpu_report(const char *why)
+ {
+-	uint32_t context = smmu_context(&core_space);
++	uint32_t context;
++
++	if (hakios_board_has(HAKIOS_HAS_GPU_A619)) {
++		hakios_a619_report(why);
++		return;
++	}
++	context = smmu_context(&core_space);
+ 
+ 	if (!gpu_kept) {
+ 		printf("adreno: gpu: %s: the GPU has been given back: nothing of it is read\n", why);
+@@ -3940,6 +4017,9 @@ hakios_gpu_recover(void)
+ {
+ 	uint32_t fence_status;
+ 
++	if (hakios_board_has(HAKIOS_HAS_GPU_A619)) {
++		return hakios_a619_recover();
++	}
+ 	if (!gpu_kept || !gpu_recover) {
+ 		return false;
+ 	}
+@@ -4465,6 +4545,10 @@ hakios_adreno_init(void)
+ 	uint32_t only = 0, done = 0, failed = 0, keep = 0;
+ 	bool by_itself = false;
+ 
++	if (hakios_board_has(HAKIOS_HAS_GPU_A619)) {
++		hakios_a619_init();
++		return;
++	}
+ 	if (!hakios_board_has(HAKIOS_HAS_GPU_A660)) {
+ 		return;                 /* no Adreno on this board: nothing to say */
+ 	}
+diff --git a/drivers/board/board.h b/drivers/board/board.h
+index fa7b080b..adfa4a15 100644
+--- a/drivers/board/board.h
++++ b/drivers/board/board.h
+@@ -67,7 +67,9 @@ enum {
+ 	                                         * FT6x36 ...) on I2C, wired as touch-i2c { } says (board/ft5x06.c) */
+ 	HAKIOS_HAS_BLUETOOTH_WCN6750 = 1u << 22, /* a WCN6750's Bluetooth on serial engine 7 of the first QUP, BT_EN on pin 85,
+ 	                                         * as redwood has it (board/bt_wcn6750.c, board/bt_host.c) */
++	HAKIOS_HAS_TOUCH_GOODIX_I2C = 1u << 23, /* Goodix GTX8 (GT9896) touch controller on I2C, wired as touch-i2c { } says (board/goodix_i2c.c) */
+ 	HAKIOS_HAS_CPUFREQ_SCMI = 1u << 16,     /* CPU performance queries via SCMI */
++	HAKIOS_HAS_GPU_A619     = 1u << 24,     /* Adreno 619 (SM6375 holi) behind GMU wrapper and RPM GLINK (board/adreno_a619.c, gpu=1) */
+ };
+ 
+ /* how the panel's light is set (bsd/dev/board/backlight.c) */
+@@ -286,6 +288,7 @@ struct hakios_board {
+ 		uint8_t address;                /* its 7-bit I2C address (the family's is 0x38) */
+ 		uint8_t contacts;               /* how many fingers the chip reports at most: 1 to 10 */
+ 		int16_t analog_enable;          /* a pin that switches the chip's analog supply on (high), -1: none */
++		int16_t io_enable;              /* a pin that switches the chip's digital I/O supply on (high), -1: none */
+ 		const char *io_supply, *analog_supply;  /* regulators by their names in RPMh's command database; NULL: not
+ 		                                 * this driver's to switch (always on, or switched by the pin above) */
+ 		uint16_t analog_mv;             /* what the analog supply is asked for, in millivolts; 0 without one */
+diff --git a/drivers/board/drivers.c b/drivers/board/drivers.c
+index 742dbe46..640b8b1a 100644
+--- a/drivers/board/drivers.c
++++ b/drivers/board/drivers.c
+@@ -33,6 +33,7 @@ extern void hakios_backlight_init(void);        /* bsd/dev/board/backlight.c */
+ extern void hakios_thermal_init(void);          /* bsd/dev/board/thermal.c */
+ extern void hakios_imu_init(void);              /* bsd/dev/board/imu.c */
+ extern void hakios_rtc_init(void);              /* bsd/dev/board/rtc.c */
++extern void hakios_rpm_glink_init(void);        /* bsd/dev/board/rpm_glink.c */
+ 
+ /* The touch screen: the driver of the controller this board has, if it lists one. */
+ static void
+@@ -52,6 +53,12 @@ touch_controller_init(void)
+ 		} else {
+ 			hakios_say("touch: this board's FocalTech FT5x06-family touch screen has no driver in this kernel (CONFIG_TOUCH_FT5X06)\n");
+ 		}
++	} else if (hakios_board_has(HAKIOS_HAS_TOUCH_GOODIX_I2C)) {
++		if (CONFIG_TOUCH_GOODIX_I2C) {
++			hakios_goodix_i2c_init();
++		} else {
++			hakios_say("touch: this board's Goodix I2C touch screen has no driver in this kernel (CONFIG_TOUCH_GOODIX_I2C)\n");
++		}
+ 	} else if (hakios_board_has(HAKIOS_HAS_TOUCH_GOODIX)) {
+ 		if (CONFIG_TOUCH_GOODIX) {
+ 			hakios_goodix_init();
+@@ -107,6 +114,7 @@ hakios_drivers_init(void)
+ 		hakios_ufs_init();  /* the phone's storage, read only */
+ 	}
+ 	hakios_net_init();             /* en0, if something carries its frames */
++	hakios_rpm_glink_init();       /* RPM GLINK channel for SM6375 power/clock/radio rails */
+ 	if (CONFIG_ADRENO_A6XX) {
+ 		hakios_adreno_init();  /* boot-arg adreno=N: the GPU */
+ 	}
+diff --git a/include/board/input.h b/include/board/input.h
+index 3243bcb9..11874563 100644
+--- a/include/board/input.h
++++ b/include/board/input.h
+@@ -68,6 +68,8 @@ void hakios_rpmh_unlock(void);
+ void hakios_fts_init(void);             /* touchscreen=1: FocalTech FT3658U (feature touch-ft3658u) */
+ void hakios_ft5x06_init(void);          /* touchscreen=1: a FocalTech FT5x06-family controller on I2C (feature touch-ft5x06) */
+ void hakios_ft5x06_quiesce(void);       /* its polling stopped, the chip powered off: at the run's end and on a panic's way out */
++void hakios_goodix_i2c_init(void);      /* touchscreen=1: Goodix GTX8 (GT9896) on I2C (feature touch-goodix-i2c) */
++void hakios_goodix_i2c_quiesce(void);   /* its polling stopped, the chip powered off: at the run's end and on a panic's way out */
+ void hakios_goodix_init(void);         /* boot-arg touchscreen=1: the phone's Goodix or FocalTech touch screen */
+ void hakios_goodix_quiesce(void);      /* its polling stopped, the chip powered down: at the run's end and on a panic's way out */
+ void hakios_buttons_init(void);        /* boot-arg buttons=1: the phone's power and volume keys */
+diff --git a/tools/boards.py b/tools/boards.py
+index dce5311d..5a7c89a2 100755
+--- a/tools/boards.py
++++ b/tools/boards.py
+@@ -145,7 +145,7 @@ BOARD_SCHEMA = {
+     'touch_i2c': {'sda': (int, True), 'scl': (int, True), 'interrupt': (int, True), 'reset': (int, True),
+                   'address': (int, True), 'contacts': (int, True), 'coordinates': ([int], True),
+                   'io_supply': (str, False), 'analog_supply': (str, False), 'analog_millivolts': (int, False),
+-                  'analog_enable': (int, False)},
++                  'analog_enable': (int, False), 'io_enable': (int, False)},
+     'bluetooth': {'serial_engine': (int, True), 'wrapper': (int, True), 'clocks': ([int], True),
+                   'clock_source': (int, True), 'vote_register': (int, True), 'votes': ([int], True),
+                   'uart_pins': ([int], True), 'uart_function': (int, True), 'enable_ppid': (int, True),
+@@ -186,10 +186,12 @@ FEATURE_NEEDS = {'bluetooth-wcn-uart': ('pins', 'clocks', 'rpmh', 'spmi'), 'virt
+                  'torch-pm8350c': ('spmi',), 'ddr-rpmh': ('rpmh',),
+                  'camera-sm7325': ('spmi', 'pins', 'clocks', 'rpmh', 'smmu', 'camera'),
+                  'gpu-a660': ('adreno', 'clocks', 'rpmh'),
++                 'gpu-a619': ('clocks',),
+                  # the part drivers that drive the SoC's pins, switch a bus's clocks on in the GCC, ask RPMh
+                  # for a part's supply, and give a device its addresses in the SMMU
+                  'touch-goodix': ('pins', 'clocks', 'rpmh'), 'touch-ft3658u': ('pins', 'clocks', 'rpmh'),
+                  'touch-ft5x06': ('pins',),      # (and rpmh, if its touch_i2c names a supply: feature_needs())
++                 'touch-goodix-i2c': ('pins',),
+                  'speaker-aw88261': ('pins', 'clocks', 'rpmh', 'smmu'), 'haptic-aw86927': ('pins',),
+                  'imu-lsm6dso': ('pins',), 'imu-bmi160': ('pins',),
+                  'adsp': ('rpmh', 'ipc'), 'wifi-wcn6750': ('rpmh', 'pins', 'spmi', 'ipc', 'smmu'), 'mic-wcd938x': ('pins', 'lpass'),
+@@ -209,6 +211,7 @@ FEATURE_BOOTARGS = {
+     'adsp': 'adsp=1',
+     'display-scan': 'fb_scan=1, the default',
+     'gpu-a660': 'gpu=1',
++    'gpu-a619': 'gpu=1',
+     'virtio': 'virtio_net=1, virtio_input=1',
+     'touch-goodix': 'touchscreen=1',
+     'touch-ft3658u': 'touchscreen=1',
+@@ -229,12 +232,12 @@ PART_DRIVERS = ('bluetooth', 'touch', 'speaker', 'haptic', 'imu', 'torch', 'came
+ # ... and of the board's own file
+ FEATURE_NEEDS_OF_BOARD = {'bluetooth-wcn-uart': 'bluetooth', 'gpu-a660': 'gpu', 'adsp': 'adsp', 'buttons-pmic': 'buttons', 'torch-pm8350c': 'torch',
+                           'haptic-aw86927': 'haptic', 'speaker-aw88261': 'speaker', 'mic-wcd938x': 'mic', 'touch-goodix': 'touch',
+-                          'touch-ft3658u': 'touch', 'touch-ft5x06': 'touch_i2c', 'camera-sm7325': 'camera', 'imu-lsm6dso': 'imu',
++                          'touch-ft3658u': 'touch', 'touch-ft5x06': 'touch_i2c', 'touch-goodix-i2c': 'touch_i2c', 'camera-sm7325': 'camera', 'imu-lsm6dso': 'imu',
+                           'imu-bmi160': 'imu', 'bluetooth-wcn6750': 'bt_wcn6750'}
+ # ... and what a controller's driver uses of [touch] beyond what every one needs
+ TOUCH_NEEDS = {'touch-goodix': ('analog_enable', 'vendor_pins', 'coordinates'), 'touch-ft3658u': ('analog_supply',)}
+ # the touch controllers' drivers, each a feature: a board has one controller (board/drivers.c starts one)
+-TOUCH_CHIPS = ('touch-goodix', 'touch-ft3658u', 'touch-ft5x06')
++TOUCH_CHIPS = ('touch-goodix', 'touch-ft3658u', 'touch-ft5x06', 'touch-goodix-i2c')
+ # what a chip of the FT5x06 family can say (board/ft5x06_report.h): so many fingers, coordinates of 12 bits; and the
+ # analog supply its data sheets allow, 2.6 to 3.6 V
+ FT5X06_CONTACTS, FT5X06_COORDINATE_MAX, FT5X06_ANALOG_MV = 10, 0xfff, (2600, 3600)
+@@ -737,16 +740,18 @@ def load(problems=None):
+         wired = data.get('touch_i2c')
+         if wired is not None:
+             wires = [wired[key] for key in ('sda', 'scl', 'interrupt', 'reset')] + \
+-                ([wired['analog_enable']] if 'analog_enable' in wired else [])
++                ([wired['analog_enable']] if 'analog_enable' in wired else []) + \
++                ([wired['io_enable']] if 'io_enable' in wired else [])
+             if any(not 0 <= pin <= 255 for pin in wires) or len(set(wires)) != len(wires):
+-                problems.add(f'{rel} [touch_i2c]', 'sda, scl, interrupt, reset and analog_enable are different pins of the SoC, 0 to 255')
++                problems.add(f'{rel} [touch_i2c]', 'sda, scl, interrupt, reset, analog_enable and io_enable are different pins of the SoC, 0 to 255')
+             if not 0x08 <= wired['address'] <= 0x77:
+                 problems.add(f'{rel} [touch_i2c]', 'address is the chip\'s 7-bit I2C address, 0x08 to 0x77 (the FT5x06 family\'s: 0x38)')
+             if not 1 <= wired['contacts'] <= FT5X06_CONTACTS:
+                 problems.add(f'{rel} [touch_i2c]', f'contacts is how many fingers the chip reports at most: 1 to {FT5X06_CONTACTS}')
+-            if len(wired['coordinates']) != 2 or any(not 0 < most <= FT5X06_COORDINATE_MAX for most in wired['coordinates']):
++            coord_max = 0xffff if 'touch-goodix-i2c' in data.get('features', ()) else FT5X06_COORDINATE_MAX
++            if len(wired['coordinates']) != 2 or any(not 0 < most <= coord_max for most in wired['coordinates']):
+                 problems.add(f'{rel} [touch_i2c]', 'coordinates are the largest x and y the controller reports: two numbers, '
+-                             f'1 to {FT5X06_COORDINATE_MAX} (a report has 12 bits for each)')
++                             f'1 to {coord_max}')
+             if ('analog_supply' in wired) != ('analog_millivolts' in wired) or \
+                     not FT5X06_ANALOG_MV[0] <= wired.get('analog_millivolts', FT5X06_ANALOG_MV[0]) <= FT5X06_ANALOG_MV[1]:
+                 problems.add(f'{rel} [touch_i2c]', 'analog_supply and analog_millivolts go together: the regulator\'s name in RPMh and '
+@@ -1122,7 +1127,7 @@ def table_text(socs, boards):
+                 '\t\t.touch_i2c = {',
+                 f'\t\t\t.sda = {wired["sda"]}, .scl = {wired["scl"]}, .interrupt = {wired["interrupt"]}, .reset = {wired["reset"]},',
+                 f'\t\t\t.address = {wired["address"]:#04x}, .contacts = {wired["contacts"]}, '
+-                f'.analog_enable = {wired.get("analog_enable", -1)},',
++                f'.analog_enable = {wired.get("analog_enable", -1)}, .io_enable = {wired.get("io_enable", -1)},',
+                 f'\t\t\t{supplies.strip() + " " if supplies else ""}.analog_mv = {wired.get("analog_millivolts", 0)},',
+                 f'\t\t\t.max_x = {wired["coordinates"][0]}, .max_y = {wired["coordinates"][1]},',
+                 '\t\t},',

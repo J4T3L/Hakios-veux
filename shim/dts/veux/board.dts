@@ -1,0 +1,87 @@
+/dts-v1/;
+
+// Xiaomi Redmi Note 11 Pro 5G. Started by tools/boards.py new from veux-fdt.dts.
+// Every value here is to be checked against the device before it is relied on (Documentation/porting.md).
+/ {
+	name = "veux";                          // what the loader puts in /chosen/darwin-board
+	description = "Xiaomi Redmi Note 11 Pro 5G";
+	soc = "sm6375";
+
+	// Nothing yet: a feature is listed once its driver has been seen to work on this board
+	// (Documentation/porting.md goes through them in the order to try).
+	features = "cpufreq-epss", "buttons-pmic", "touch-goodix-i2c", "gpu-a619";
+
+	boot {
+		fastboot-product = "veux";
+		cpus = <8>;
+		bootargs = "cpufreq=1", "buttons=1";
+	};
+
+	// SM6375 UEFI (from mu-silicium-xiaomi-sm6375 veuxPkg MemoryMapLib.c; files in firmware/veux/uefi/):
+	uefi {
+		fd-base = <0x9fc00000>;
+		fd-size = <0x00300000>;
+	};
+	loader {
+		fb-base = <0x85200000>;      // Display Reserved in MemoryMapLib.c / splash_region in veux-fdt.dts
+	};
+	// Goodix GT9896 on I2C-5 (i2c@4c88000, qupv3_se8_i2c: gpio19=SDA, gpio20=SCL)
+	touch-i2c {
+		sda = <19>;
+		scl = <20>;
+		interrupt = <22>;
+		reset = <21>;
+		address = <0x5d>;
+		contacts = <10>;
+		coordinates = <8640 19200>;
+		analog-enable = <51>;
+		io-enable = <44>;
+	};
+	//
+	// Phone hardware notes from veux-fdt.dts + dmesg:
+	// - Touch: goodix,gt9896 on I2C-5 (0x5d), reset GPIO 21, irq GPIO 22, avdd GPIO 51, dvdd GPIO 44
+	// - GPU:   qcom,adreno-gpu-a619-holi @ 0x5900000 (chipid 0x6010901, a615_zap)
+	// - WLAN:  wcn3990 (not wcn6750)
+
+	// The panel: qcom,mdss_dsi_k6s_38_0c_0a_fhdp_dsc_vid ("xiaomi k6s 38 0c 0a fhd dsc video dsi panel")
+	// DCS backlight (min=4, max=2047, bytes=2, byte-order="msb-first") needs clock offsets in soc.dtsi;
+	// use "soft" for initial bring-up (Documentation/porting.md).
+	backlight {
+		type = "soft";
+		// type = "dcs";
+		// panel-mode = "video";
+		// min = <4>;
+		// max = <2047>;
+		// bytes = <2>;
+		// byte-order = "msb-first";
+	};
+
+	// The keys on the PMICs, for the feature "buttons-pmic": SPMI slave << 8 | the high byte of the
+	// peripheral's registers.
+	buttons {
+		pon = <0x008>;
+		pon-name = "the PM6125's power-on block";
+		volume-up = <0x488>;
+		volume-up-name = "GPIO1 of the PMR735A";
+	};
+
+	// The PMIC's real-time clock, read once at boot (rtc=0 leaves it alone): SPMI slave << 8 | the high byte
+	// of its RTC_RW block's registers.
+	rtc {
+		peripheral = <0x661>;
+		name = "the PMK8350's RTC";
+	};
+
+	// The audio DSP, for the feature "adsp": its reserved memory is from the tree; the directory with
+	// this phone's adsp.mdt and its parts is yours to name (arch/arm64/boot/dts/_template/board.dts).
+	// adsp {
+		// firmware = "fw-audio-veux";
+		// memory = <0x86700000>;
+		// memory-size = <0x02c00000>;
+	// };
+
+	// The microphones' codec, for the feature "mic-wcd938x": its reset pin is from the tree.
+	mic {
+		codec-reset = <83>;
+	};
+};

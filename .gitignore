@@ -1,0 +1,10 @@
+.DS_Store
+__pycache__/
+*.dtb
+*.efi
+*.depex
+*.apfs
+*.bin
+*.img
+*.o
+*.log
